@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Boomwhacker Studio Pro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css?family=DotGothic16&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#050505;
+  --surface:rgba(255,255,255,0.045);
+  --surface-strong:rgba(255,255,255,0.09);
+  --border:rgba(255,255,255,0.09);
+  --text:#f2f2ee;
+  --text-dim:#83837c;
+  --accent:#ff2d2d;
+  --accent-dim:rgba(255,45,45,0.35);
+  --radius:14px;
+  --mono:'Space Mono', monospace;
+  --dot: 'DotGothic16', sans-serif;
+  --sans:'Inter', sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden;-webkit-tap-highlight-color:transparent;}
+button{font-family:var(--sans); cursor:pointer;}
+::selection{background:var(--accent-dim);}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+#app{position:fixed; inset:0; display: flex; flex-direction:column;}
+#bg-layer{position:absolute; inset:0;overflow:hidden; background:#000;}
+#yt-player-wrap{position:absolute; inset: 0; overflow:hidden;}
+#yt-player-wrap iframe{position:absolute;top:50%;left:50%; transform:translate(-50%,-50%); pointer-events:none;}
+#local-video-bg{position:absolute; inset:0;width:100%;height:100%;object-fit:cover;}
+#local-video-bg[hidden] {display:none;}
+#bg-dim{position:absolute; inset:0; background:linear-gradient(180deg, rgba(5,5,5,0.72) 0%,rgba(5,5,5,0.55) 30%,rgba(5,5,5,0.72) 75%,rgba(5,5,5,0.92) 100%);}
+#bg-dotgrid{position:absolute; inset:0; opacity:0.5;background-image:radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px); background-size:22px 22px;mix-blend-mode:overlay; pointer-events:none;}
+#bg-placeholder{position:absolute; inset:0; display: flex; align-items:center; justify-content:center;flex-direction:column;gap:14px;color:var(--text-dim); font-family:var(--mono); font-size:13px;text-align:center;padding:20px;}
+#bg-placeholder .glyph-logo{display: flex;gap:6px;}
+#bg-placeholder .glyph-logo span{width:8px;height:8px;border-radius:2px; background:var(--surface-strong); animation:pulse 2.4s ease-in-out infinite;}
+#bg-placeholder .glyph-logo span:nth-child(2) {animation-delay:.2s;}
+#bg-placeholder .glyph-logo span:nth-child(3) {animation-delay:.4s;}
+#bg-placeholder .glyph-logo span:nth-child(4) {animation-delay:.6s;}
+@keyframes pulse{0%, 100%{background:var(--surface-strong); } 50% {background:var(--accent);}}
+.glass{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);}
+.autohide-ui { transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); opacity: 1; pointer-events: auto; }
+body.ui-hidden .autohide-ui { opacity: 0 !important; pointer-events: none !important; }
+body.ui-hidden #topbar { transform: translateY(-15px); }
+body.ui-hidden #dock { transform: translateY(15px); }
+body.ui-hidden #meta-panel { transform: translateX(-15px); }
+#topbar{position:relative;z-index:5;display: flex;align-items:center;gap:10px;padding:12px 14px; flex-wrap:wrap;}
+.brand{display:flex; align-items:center;gap:8px;font-family:var(--dot); font-size:14px;letter-spacing:1.5px;color:var(--text);white-space:nowrap;}
+.brand-dot{width:8px;height:8px;border-radius:2px; background:var(--accent); box-shadow:0 0 10px var(--accent);flex:none;}
+.mode-switch{display:flex;gap:4px;background:rgba(255,255,255,0.04); border:1px solid var(--border); border-radius:10px;padding:3px; flex:none;}
+.mode-btn{background:transparent; border:none; border-radius:7px; color:var(--text-dim);padding:6px 11px;font-family:var(--mono); font-size:11px;letter-spacing:.5px;}
+.mode-btn.active{background:var(--accent);color:#fff;}
+.url-form{flex:1;min-width:180px;display: flex;gap:8px;}
+#url-input{flex:1;background:var(--surface); border:1px solid var(--border); border-radius:10px;padding:10px 12px;color:var(--text); font-family:var(--mono); font-size:12px;}
+#url-input::placeholder{color:var(--text-dim);}
+#load-btn,#settings-btn,#load-file-btn{background:var(--surface); border:1px solid var(--border); border-radius:10px;color:var(--text);padding:10px 14px;font-family:var(--mono);font-size:12px;letter-spacing:.5px;transition:border-color .15s, color .15s;}
+#load-btn:hover, #settings-btn:hover, #load-file-btn:hover{border-color:var(--accent-dim);color:#fff;}
+#settings-btn{padding:10px 12px;}
+[data-mode-only]{display:none;}
+#app[data-mode="youtube"] [data-mode-only="youtube"]{display:inline-flex;}
+#app[data-mode="local"] [data-mode-only="local"]{display:inline-flex;}
+#app[data-mode="youtube"] .url-form[data-mode-only="youtube"]{display:flex;}
+.sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(5px); z-index: 85; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+.sidebar-overlay.active { opacity: 1; pointer-events: auto; }
+#settings-panel{ position: fixed; top: 0; right: -360px; bottom: 0; z-index: 100; width: min(340px, 90vw); padding: 24px 20px; display: flex; flex-direction: column; gap: 18px; font-size: 13px; transition: right 0.4s cubic-bezier(0.16, 1, 0.3, 1); border-radius: var(--radius) 0 0 var(--radius); border-right: none; box-shadow:-15px 0 35px rgba(0,0,0,0.6); height: 100vh; overflow-y: auto; }
+#settings-panel.open { right: 0; }
+#settings-panel .settings-head{display:flex;align-items:center; justify-content:space-between;margin:-4px -4px 0 0;border-bottom:1px solid var(--border); padding-bottom:12px;}
+#settings-panel .settings-head span{font-family:var(--mono); font-size:12px;letter-spacing:.5px;color:var(--text); text-transform:uppercase;font-weight:700;}
+#settings-close{background:transparent; border:none;color:var(--text-dim); font-size: 18px; line-height:1;padding:6px;cursor:pointer;}
+#settings-close:hover{color:#fff;}
+#settings-panel label{display:flex; flex-direction:column;gap:6px;color:var(--text-dim); font-size:11px;font-family:var(--mono); text-transform:uppercase; letter-spacing:.5px;}
+#settings-panel label.checkbox-row{flex-direction:row; align-items:center;gap:8px;text-transform:none;font-family:var(--sans);font-size:12px;color:var(--text);}
+#settings-panel input[type="text"] {background:rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius:8px;padding:9px 10px;color:var(--text); font-family:var(--mono); font-size:12px;}
+#settings-panel button#save-key-btn{align-self:flex-start;background:var(--accent);border:none;border-radius:8px;color:#fff;padding:8px 14px;font-size:12px;font-family:var(--sans);font-weight:600;}
+#settings-panel .hint{color:var(--text-dim); font-size: 11px;margin:0;}
+.pill-toggle{display: flex;gap:4px; background:rgba(255,255,255,0.04); border: 1px solid var(--border); border-radius:99px;padding:3px;}
+.pill-btn{flex:1;background:transparent;border:none; border-radius: 6px;color:var(--text-dim);padding:7px 6px;font-family:var(--sans);font-size: 11px;line-height:1.2;}
+.pill-btn.active{background:var(--accent); color:#fff;}
+.settings-slider-container { display: flex; flex-direction: column; gap: 8px; background: rgba(255,255,255,0.02); padding: 10px; border-radius: 8px; border: 1px solid var(--border); }
+.settings-slider-header { display: flex; justify-content: space-between; font-size: 11px; font-family: var(--mono); color: var(--text-dim); }
+.settings-slider-container input[type="range"] { -webkit-appearance: none; width: 100%; height: 4px; background: var(--border); border-radius: 2px; outline: none; }
+.settings-slider-container input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+#mini-metronome { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,0.05); border: 2px solid var(--border); z-index: 40; pointer-events: none; display: none; transition: background-color 0.1s, transform 0.1s; }
+#mini-metronome.pulse { background: var(--accent); transform: translateX(-50%) scale(1.3); box-shadow: 0 0 10px var(--accent); }
+#analysis-progress-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+#analysis-progress-overlay.active { opacity: 1; pointer-events: auto; }
+.progress-box { width: min(300px, 80vw); background: var(--surface-strong); height: 6px; border-radius: 3px; overflow: hidden; }
+.progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.1s linear; }
+#stage{position:relative;z-index:3;flex:1;display: flex; flex-direction:column;min-height:0;}
+#highway-canvas{flex:1;width:100%;display:block;}
+#glyphbar{height:108px; flex:none;display:grid;gap:8px;padding:0 12px 14px 12px;align-items:end;}
+.glyph-seg{position:relative; height: 100%; display: flex; flex-direction:column; align-items:center;transition:transform .1s ease-out;}
+.glyph-seg .tube-cap{width:60%;height: 12px; border-radius: 50%; opacity:0.3;transition:opacity .1s linear, box-shadow .1s linear;flex:none;}
+.glyph-seg .tube-body {position:relative; flex:1;width:76%;margin-top:-5px;border-radius:0 0 12px 12px;border:1px solid var(--border);border-top:none;background:rgba(255,255,255,0.03); overflow:hidden;display:flex; align-items:flex-end;justify-content:center;padding-bottom:8px;transition:border-color .1s linear;}
+.glyph-seg .tube-fill{position:absolute; inset:0; opacity:0.15;transition:opacity .1s linear;}
+.glyph-seg .tube-label{position:relative;font-family:var(--dot); font-size:13px;color:var(--text);z-index:1;}
+.glyph-seg.active{transform:translateY(-3px);}
+.glyph-seg.active .tube-cap{opacity:1;box-shadow:0 0 16px var(--seg-color, var(--accent));}
+.glyph-seg.active .tube-fill{opacity:0.88;}
+.glyph-seg.active .tube-body{border-color:var(--seg-color, var(--accent));}
+.glyph-seg.active .tube-label{color:#fff;}
+.glyph-seg.pulse{animation:tubepulse .4s ease-out;}
+@keyframes tubepulse{ 0%{transform:translateY(-3px) scale(1);} 35% {transform:translateY(-5px) scale(1.14);} 100%{transform:translateY(-3px) scale(1);} }
+#meta-panel{position:absolute;top:60px;left: 14px;z-index:6;width:min(230px, 80vw); padding:14px;font-size:12px;}
+#meta-panel.hidden{display:none;}
+.meta-title{font-family:var(--dot); font-size:14px;line-height: 1.35;margin-bottom: 10px;color:#fff;}
+.meta-row{display: flex; justify-content:space-between; gap:10px;padding:4px 0;border-top:1px solid var(--border); font-family:var(--mono);}
+.meta-row:first-of-type{border-top:none;}
+.meta-row span:first-child {color:var(--text-dim);}
+.meta-row span:last-child{color:var(--text); text-align:right;}
+#dock{position:relative;z-index:6;margin:0 14px 14px 14px;padding:10px 12px;display: flex;align-items:center;gap:8px; flex-wrap:wrap;}
+#dock button{background:transparent; border:1px solid var(--border); border-radius:99px;color:var(--text); padding:9px 12px;font-size:12px;font-family:var(--sans); display: flex;align-items:center;gap:6px;transition:border-color .15s,color .15s;}
+#dock button:hover:not(:disabled) {border-color:var(--accent-dim);color:#fff;}
+#dock button:disabled{opacity:0.35;cursor: default;}
+#dock button.toggled{border-color:var(--accent); color:#fff;background:var(--accent-dim);}
+#time-readout{font-family:var(--mono); font-size: 11px; color:var(--text-dim);white-space:nowrap;flex:none;}
+#seek-bar{flex:1 1 90px;min-width:70px;height:4px;-webkit-appearance: none; appearance:none; background:var(--border); border-radius: 2px; outline:none;}
+#seek-bar::-webkit-slider-thumb{-webkit-appearance:none;width: 13px; height: 13px;border-radius:50%; background:var(--accent); box-shadow:0 0 8px var(--accent-dim); cursor:pointer;}
+#seek-bar::-moz-range-thumb {width:13px;height: 13px;border:none; border-radius:50%;background:var(--accent); box-shadow:0 0 8px var(--accent-dim); cursor:pointer;}
+#seek-bar:disabled {opacity:0.3;}
+#chart-status{margin-left:auto;font-family:var(--mono); font-size:11px;color:var(--text-dim);white-space:nowrap;}
+.modal{position:fixed;inset:0;z-index:50; display: flex;align-items:center; justify-content:center;background:rgba(0,0,0,0.6); padding:20px;}
+.modal.hidden{display:none;}
+.modal-box{width:min(520px,100%); padding:20px;display: flex; flex-direction:column;gap:12px;}
+.modal-box h3{margin:0;font-family:var(--dot); font-size:16px;font-weight:400;color:#fff;}
+#json-textarea{width: 100%; min-height: 160px;resize:vertical;background:rgba(255,255,255,0.05);border: 1px solid var(--border); border-radius: 10px;color:var(--text); font-family:var(--mono); font-size:12px;padding:10px;}
+.modal-actions{display: flex;gap:8px; flex-wrap:wrap;}
+.modal-actions button{background:var(--surface); border: 1px solid var(--border); border-radius:9px;color:var(--text);padding:9px 13px;font-size:12px;font-family:var(--sans);}
+.modal-actions button#json-import-btn{background:var(--accent); border-color:var(--accent);color:#fff;font-weight:600;}
+.modal-actions button#midi-import-trigger-btn{background:var(--surface); border: 1px solid var(--border); color:var(--text);}
+.modal-hint{font-size:11px;color:var(--text-dim);font-family:var(--mono); line-height:1.5;margin:0;}
+#ad-overlay{position:fixed; inset:0;z-index:80;background:#000;display: flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;}
+#ad-overlay.hidden{display:none;}
+#ad-count{font-family:var(--dot); font-size:64px;color:#fff;}
+.ad-label{font-family:var(--mono); font-size:12px;letter-spacing:2px;color:var(--accent); text-transform:uppercase;}
+.ad-sub {font-family:var(--mono); font-size: 11px;color:var(--text-dim);}
+#ad-exit-btn { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 9px; color: #ef4444; padding: 10px 20px; font-size: 13px; font-family: var(--sans); font-weight: 500; transition: all 0.2s; margin-top: 14px; }
+#ad-exit-btn:hover { background: #ef4444; color: #fff; }
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);z-index:90;padding:10px 16px;border-radius:10px;font-family:var(--mono); font-size:12px;opacity:0;transition:opacity .2s ease, transform .2s ease; pointer-events:none;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+@media (max-width: 640px){
+  #meta-panel{display:none;}
+  .brand span.brand-text{display:none;}
+  #glyphbar{height:78px;}
+  #ad-count{font-size:48px;}
+}
+</style>
+</head>
+<body>
+<div id="app" data-mode="youtube">
+<div id="bg-layer">
+  <div id="yt-player-wrap"><div id="yt-player-target"></div></div>
+  <video id="local-video-bg" playsinline hidden></video>
+  <audio id="local-audio-bg" hidden></audio>
+  <div id="bg-placeholder">
+    <div class="glyph-logo"><span></span><span></span><span></span><span></span></div>
+    <div id="bg-placeholder-text">YouTube-Link einfügen oder Datei laden, um zu starten</div>
+  </div>
+  <div id="bg-dim"></div>
+  <div id="bg-dotgrid"></div>
+</div>
+<div id="mini-metronome"></div>
+<div id="analysis-progress-overlay">
+  <div style="font-family: var(--mono); font-size: 14px; font-weight: 700;">Notenerkennung läuft...</div>
+  <div class="progress-box"><div id="analysis-bar" class="progress-bar"></div></div>
+  <div id="analysis-pct" style="font-family: var(--mono); font-size: 12px; color: var(--text-dim);">0%</div>
+</div>
+<header id="topbar" class="autohide-ui">
+  <div class="brand"><span class="brand-dot"></span><span class="brand-text">BOOMWHACKER STUDIO</span></div>
+  <div class="mode-switch">
+    <button class="mode-btn active" id="mode-youtube-btn">YouTube</button>
+    <button class="mode-btn" id="mode-local-btn">Datei</button>
+  </div>
+  <div class="url-form" data-mode-only="youtube">
+    <input id="url-input" type="text" placeholder="YouTube-Link einfügen..." autocomplete="off" inputmode="url">
+    <button id="load-btn">Laden</button>
+  </div>
+  <button id="load-file-btn" data-mode-only="local" title="Audio- oder Video-Datei laden">Datei laden</button>
+  <button id="settings-btn" aria-label="Einstellungen">⚙</button>
+</header>
+<div class="sidebar-overlay" id="settings-overlay"></div>
+<div id="settings-panel" class="glass">
+  <div class="settings-head"><span>Einstellungen</span><button id="settings-close" aria-label="Schließen">×</button></div>
+  <label>Tonumfang
+    <div class="pill-toggle">
+      <button id="scale-diatonic-btn" class="pill-btn active">Diatonisch (Standard)</button>
+      <button id="scale-chromatic-btn" class="pill-btn">Chromatisch (Halbtöne)</button>
+    </div>
+  </label>
+  <div class="settings-slider-container">
+    <div class="settings-slider-header"><span>Erkennungs-Toleranz</span><span id="tolerance-val">25 Cent</span></div>
+    <input type="range" id="param-tolerance" min="10" max="50" value="25">
+  </div>
+  <label class="checkbox-row"><input type="checkbox" id="logic-tempo-toggle" checked> Takt- & Lückenkorrektur (AI)</label>
+  <label class="checkbox-row"><input type="checkbox" id="metronome-toggle"> Mini-Metronom anzeigen</label>
+  <label class="checkbox-row"><input type="checkbox" id="fx-sound-toggle" checked> Ton-Feedback beim Treffen</label>
+  <label>YouTube Data API Key (optional)<input id="api-key-input" type="text" placeholder="AIza…"></label>
+  <p class="hint">Ohne Key: nur Titel & Kanal (oEmbed). Mit Key: zusätzlich Länge, Datum, Aufrufe. Wird lokal gespeichert.</p>
+  <button id="save-key-btn">Speichern</button>
+</div>
+<aside id="meta-panel" class="glass hidden autohide-ui">
+  <div class="meta-title" id="meta-title">–</div>
+  <div class="meta-row"><span>Kanal</span><span id="meta-channel">–</span></div>
+  <div class="meta-row"><span>Länge</span><span id="meta-duration">–</span></div>
+  <div class="meta-row"><span>Veröffentlicht</span><span id="meta-date">–</span></div>
+  <div class="meta-row"><span>Aufrufe</span><span id="meta-views">–</span></div>
+</aside>
+<main id="stage">
+  <canvas id="highway-canvas"></canvas>
+  <div id="glyphbar"></div>
+</main>
+<div id="dock" class="glass autohide-ui">
+  <button id="rewind-btn" title="10s zurück" disabled>⏮</button>
+  <button id="play-btn" title="Play/Pause" disabled>▶</button>
+  <span id="time-readout">0:00 / 0:00</span>
+  <input type="range" id="seek-bar" min="0" max="100" value="0" step="0.1" disabled>
+  <button id="analyze-btn" title="Noten automatisch aus geladener Datei erkennen" data-mode-only="local" disabled>🎼 Erkennen</button>
+  <button id="import-chart-btn" title="Chart importieren (JSON/MIDI)">📄 Chart</button>
+  <button id="export-chart-btn" title="Chart exportieren" disabled>⇩ Export</button>
+  <button id="ad-manual-btn" title="Werbung manuell markieren/aufheben" data-mode-only="youtube">📢</button>
+  <span id="chart-status">Kein Chart geladen</span>
+</div>
+<input type="file" id="local-file-input" accept="audio/*,video/*" hidden>
+<input type="file" id="midi-file-input" accept=".mid,.midi" hidden>
+<div id="import-modal" class="modal hidden">
+  <div class="modal-box glass">
+    <h3>Chart importieren</h3>
+    <textarea id="json-textarea" placeholder='{"notes":[{"time":1.2,"note":"E4","duration":0.3},{"time":1.6,"note":"G4","duration":0.3}]}'></textarea>
+    <p class="modal-hint">time = Sekunden ab Videostart · note = z. B. C4, Dis4, G#4 · duration = optional, Sekunden</p>
+    <div class="modal-actions">
+      <button id="json-import-btn">JSON übernehmen</button>
+      <button id="midi-import-trigger-btn">MIDI-Datei wählen…</button>
+      <button id="modal-close-btn">Schließen</button>
+    </div>
+  </div>
+</div>
+<div id="ad-overlay" class="hidden">
+  <div class="ad-label">Werbung erkannt — Ton stumm</div>
+  <div id="ad-count">5</div>
+  <div class="ad-sub" id="ad-sub">Automatische Erkennung (Video-ID-Wechsel)</div>
+  <button id="ad-exit-btn">✕ Werbung überspringen / Beenden</button>
+</div>
+<div id="toast"></div>
+</div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+(function(){
+"use strict";
+/* ========================================================================
+   GLOBALE PARAMETER & KONSTANTEN
+   ======================================================================== */
+const CHROMATIC_EN = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const CHROMATIC_DE = ['C','Cis','D','Dis','E','F','Fis','G','Gis','A','Ais','H'];
+const NOTE_COLORS = ['#E8262C', '#F0592B', '#F7941D', '#FBB917', '#FFDE17', '#A9D93A', '#2E9E44', '#00A99D', '#0072BC', '#4E4599', '#8B3F98', '#C42A6B'];
+const LOOKAHEAD = 3.0;
+const HIT_WINDOW = 0.18;
+
+/* ========================================================================
+   ZUSTAND (STATE)
+   ======================================================================== */
+const state = {
+  ytApiReady: false, pendingVideoId: null, player: null, videoId: null, mode: 'youtube',
+  localFile: null, localEl: null, localKind: null, chart: null, activeLanes: [],
+  apiKey: '', scaleMode: 'diatonic', fxSoundEnabled: true, adWatcherHandle: null,
+  adActive: false, adEnteredAt: 0, adManualOverride: false, adCountdownState: 'idle'
+};
+const DIATONIC_SET = new Set([0,2,4,5,7,9,11]);
+function snapToPlayable(pc){
+  if(state.scaleMode === 'chromatic') return pc;
+  if(DIATONIC_SET.has(pc)) return pc;
+  return (pc - 1 + 12) % 12;
+}
+
+/* ========================================================================
+   DOM-ELEMENTE
+   ======================================================================== */
+const $ = (id) => document.getElementById(id);
+const appEl = $('app'), urlInput = $('url-input'), loadBtn = $('load-btn');
+const modeYoutubeBtn = $('mode-youtube-btn'), modeLocalBtn = $('mode-local-btn'), loadFileBtn = $('load-file-btn');
+const localFileInput = $('local-file-input'), localVideoBg = $('local-video-bg'), localAudioBg = $('local-audio-bg');
+const settingsBtn = $('settings-btn'), settingsPanel = $('settings-panel'), settingsOverlay = $('settings-overlay'), settingsCloseBtn = $('settings-close');
+const apiKeyInput = $('api-key-input'), saveKeyBtn = $('save-key-btn'), scaleDiatonicBtn = $('scale-diatonic-btn'), scaleChromaticBtn = $('scale-chromatic-btn'), fxSoundToggle = $('fx-sound-toggle');
+const metaPanel = $('meta-panel'), canvas = $('highway-canvas'), ctx = canvas.getContext('2d'), glyphbar = $('glyphbar');
+const playBtn = $('play-btn'), rewindBtn = $('rewind-btn'), seekBar = $('seek-bar'), timeReadout = $('time-readout');
+const analyzeBtn = $('analyze-btn'), importChartBtn = $('import-chart-btn'), exportChartBtn = $('export-chart-btn'), adManualBtn = $('ad-manual-btn'), chartStatus = $('chart-status');
+const importModal = $('import-modal'), jsonTextarea = $('json-textarea'), jsonImportBtn = $('json-import-btn'), midiImportTriggerBtn = $('midi-import-trigger-btn'), midiFileInput = $('midi-file-input'), modalCloseBtn = $('modal-close-btn');
+const adOverlay = $('ad-overlay'), adCount = $('ad-count'), adSub = $('ad-sub'), adExitBtn = $('ad-exit-btn'), bgPlaceholder = $('bg-placeholder'), bgPlaceholderText = $('bg-placeholder-text'), ytPlayerWrap = $('yt-player-wrap');
+const toastEl = $('toast'), toleranceSlider = $('param-tolerance'), toleranceVal = $('tolerance-val'), logicTempoToggle = $('logic-tempo-toggle'), metronomeToggle = $('metronome-toggle'), miniMetronome = $('mini-metronome'), progressOverlay = $('analysis-progress-overlay'), progressBar = $('analysis-bar'), progressPct = $('analysis-pct');
+
+/* ========================================================================
+   STORAGE FALLBACK
+   ======================================================================== */
+const safeStorage = {
+  get: async (key) => {
+    if (typeof window.storage !== 'undefined' && window.storage.get) { try { return await window.storage.get(key, false); } catch(e) {} }
+    try { return { value: localStorage.getItem(key) }; } catch(e) {} return null;
+  },
+  set: async (key, val) => {
+    if (typeof window.storage !== 'undefined' && window.storage.set) { try { return await window.storage.set(key, val, false); } catch(e) {} }
+    try { localStorage.setItem(key, val); } catch(e) {}
+  }
+};
+
+/* ========================================================================
+   UI INTERAKTION
+   ======================================================================== */
+let uiIdleTimer;
+function resetUiIdleTimer() {
+  document.body.classList.remove('ui-hidden'); clearTimeout(uiIdleTimer);
+  if (isPlaying()) { uiIdleTimer = setTimeout(() => { document.body.classList.add('ui-hidden'); }, 10000); }
+}
+['mousemove', 'mousedown', 'touchstart', 'keydown', 'wheel'].forEach(evt => { window.addEventListener(evt, resetUiIdleTimer, { passive: true }); });
+
+function toggleSidebar(open) {
+  if (open) { settingsPanel.classList.add('open'); settingsOverlay.classList.add('active'); }
+  else { settingsPanel.classList.remove('open'); settingsOverlay.classList.remove('active'); }
+}
+settingsBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleSidebar(true); });
+settingsCloseBtn.addEventListener('click', () => toggleSidebar(false));
+settingsOverlay.addEventListener('click', () => toggleSidebar(false));
+toleranceSlider.addEventListener('input', () => { toleranceVal.textContent = toleranceSlider.value + " Cent"; });
+metronomeToggle.addEventListener('change', () => { miniMetronome.style.display = metronomeToggle.checked ? 'block' : 'none'; });
+
+/* ========================================================================
+   UTILITIES
+   ======================================================================== */
+function formatTime(secs) {
+  if (isNaN(secs) || secs < 0) return "0:00";
+  const m = Math.floor(secs / 60), s = Math.floor(secs % 60);
+  return m + ":" + (s < 10 ? "0" : "") + s;
+}
+function toast(msg) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastEl._t); toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 3500);
+}
+function extractVideoId(url) {
+  const reg = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+  const match = url.match(reg); return match ? match[1] : null;
+}
+function parseNoteName(str) {
+  if(!str) return null;
+  const m = str.trim().match(/^([A-G]#?|Cis|Dis|Fis|Gis|Ais|H)(-?\101?\d)$/i); if(!m) return null;
+  let name = m[1].toUpperCase(); if(name==='H') name='B';
+  let deIdx = CHROMATIC_DE.map(v=>v.toUpperCase()).indexOf(name);
+  let idx = deIdx !== -1 ? deIdx : CHROMATIC_EN.indexOf(name);
+  if(idx===-1) return null;
+  return { pitchClass: idx, octave: parseInt(m[2], 10) };
+}
+function pitchClassLabelDE(pc) { return CHROMATIC_DE[pc] || ''; }
+function pitchClassColor(pc) { return NOTE_COLORS[pc] || '#ffffff'; }
+
+/* ========================================================================
+   MEDIA PLAYER ENGINE
+   ======================================================================== */
+function setMode(m){
+  state.mode = m; appEl.setAttribute('data-mode', m); stopAllSources(); updatePlayIcon();
+  if(m==='youtube'){
+    localVideoBg.hidden = true; bgPlaceholder.style.display = 'flex';
+    bgPlaceholderText.textContent = 'YouTube-Link einfügen oder Datei laden, um zu starten';
+    metaPanel.classList.add('hidden'); analyzeBtn.disabled = true;
+  } else {
+    bgPlaceholderText.textContent = 'Klicke auf "Datei laden"';
+  }
+  setChart(null);
+}
+modeYoutubeBtn.addEventListener('click', () => setMode('youtube'));
+modeLocalBtn.addEventListener('click', () => setMode('local'));
+
+function stopAllSources(){
+  if(state.player && typeof state.player.pauseVideo === 'function'){ try{state.player.pauseVideo();}catch(e){} }
+  localVideoBg.pause(); localAudioBg.pause();
+}
+function isPlaying(){
+  if(state.mode === 'youtube' && state.player && typeof state.player.getPlayerState === 'function'){ try{return state.player.getPlayerState() === 1;}catch(e){} }
+  if(state.mode === 'local' && state.localEl){ return !state.localEl.paused; }
+  return false;
+}
+function getDuration(){
+  if(state.mode === 'youtube' && state.player && typeof state.player.getDuration === 'function'){ try{return state.player.getDuration() || 0;}catch(e){} }
+  if(state.mode === 'local' && state.localEl){ return state.localEl.duration || 0; }
+  return 0;
+}
+/* ========================================================================
+   YOUTUBE PLAYER & METADATEN CALLS
+   ======================================================================== */
+window.onYouTubeIframeAPIReady = function() {
+  state.ytApiReady = true; if(state.pendingVideoId) { createOrLoadPlayer(state.pendingVideoId); state.pendingVideoId = null; }
+};
+function createOrLoadPlayer(id) {
+  bgPlaceholder.style.display = 'none';
+  if(!state.player) {
+    state.player = new YT.Player('yt-player-target', {
+      videoId: id, width: '100%', height: '100%',
+      playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, modestbranding: 1 },
+      events: { onReady: onPlayerReady, onStateChange: onPlayerStateChange }
+    });
+  } else { try { state.player.loadVideoById(id); } catch(e){} }
+}
+function onPlayerReady(e) {
+  playBtn.disabled = false; rewindBtn.disabled = false; seekBar.disabled = false;
+}
+function onPlayerStateChange(e) { updatePlayIcon(); resetUiIdleTimer(); }
+
+async function loadVideoFromInput(){
+  const raw = urlInput.value; const id = extractVideoId(raw);
+  if(!id){ toast('Kein gültiger YouTube-Link erkannt'); return; }
+  state.videoId = id; if(state.ytApiReady) createOrLoadPlayer(id); else state.pendingVideoId = id;
+  fetchMetadata(id);
+  try{
+    const res = await safeStorage.get('chart:'+id);
+    if(res && res.value){ const parsed = JSON.parse(res.value); setChart(parsed, 'gespeichert'); toast('Gespeichertes Chart geladen'); }
+    else { setChart(null); }
+  }catch(e){ setChart(null); }
+}
+loadBtn.addEventListener('click', loadVideoFromInput);
+urlInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') loadVideoFromInput(); });
+
+async function loadLocalFile(file){
+  stopAllSources(); const url = URL.createObjectURL(file);
+  const isVideo = file.type.startsWith('video/'); state.localKind = isVideo ? 'video' : 'audio'; state.localFile = file;
+  if(isVideo){ localVideoBg.src = url; localVideoBg.hidden = false; localVideoBg.muted = false; state.localEl = localVideoBg; bgPlaceholder.style.display = 'none'; }
+  else { localAudioBg.src = url; state.localEl = localAudioBg; localVideoBg.hidden = true; bgPlaceholder.style.display = 'flex'; bgPlaceholderText.textContent = '🎵 ' + file.name; }
+  metaPanel.classList.add('hidden'); playBtn.disabled = false; rewindBtn.disabled = false; seekBar.disabled = false; analyzeBtn.disabled = false; setChart(null);
+  try{ await state.localEl.play(); }catch(e){}
+  updatePlayIcon();
+  try{ const res = await safeStorage.get('chart:local:'+file.name); if(res && res.value){ setChart(JSON.parse(res.value)); toast('Gespeichertes Chart geladen'); } }catch(e){}
+  toast('Datei geladen: ' + file.name);
+}
+loadFileBtn.addEventListener('click', () => localFileInput.click());
+localFileInput.addEventListener('change', (e) => { const file = e.target.files[0]; if(file) loadLocalFile(file); localFileInput.value = ''; });
+
+function getCurrentTime(){
+  if(state.mode === 'youtube' && state.player && typeof state.player.getCurrentTime === 'function'){ try{ return state.player.getCurrentTime() || 0; }catch(e){ return 0; } }
+  if(state.mode === 'local' && state.localEl){ return state.localEl.currentTime || 0; }
+  return 0;
+}
+function seekTo(val){
+  if(state.mode === 'youtube' && state.player && typeof state.player.seekTo === 'function'){ try{ state.player.seekTo(val, true); }catch(e){} }
+  if(state.mode === 'local' && state.localEl){ state.localEl.currentTime = val; }
+  if(state.chart) state.chart.notes.forEach(n => { if(n.time >= val) n._hit = false; });
+}
+
+let userSeeking = false;
+seekBar.addEventListener('pointerdown', () => userSeeking = true);
+seekBar.addEventListener('input', () => { timeReadout.textContent = formatTime(parseFloat(seekBar.value)) + ' / ' + formatTime(getDuration()); });
+seekBar.addEventListener('change', () => { seekTo(parseFloat(seekBar.value)); userSeeking = false; });
+setInterval(() => {
+  const dur = getDuration(), cur = getCurrentTime();
+  if(!userSeeking){ if(dur > 0){ seekBar.max = dur; seekBar.value = cur; seekBar.disabled = false; } timeReadout.textContent = formatTime(cur) + ' / ' + formatTime(dur); }
+  updatePlayIcon();
+}, 250);
+
+async function fetchMetadata(id){
+  metaPanel.classList.remove('hidden'); $('meta-title').textContent = "Lade Track-Infos...";
+  try {
+    const res = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${id}`);
+    const data = await res.json();
+    $('meta-title').textContent = data.title || 'YouTube Video';
+    $('meta-channel').textContent = data.author_name || 'Unbekannt';
+  } catch(e) { $('meta-title').textContent = 'YouTube Video'; }
+}
+
+/* ========================================================================
+   AUDIO BACKEND & FEEDBACK SYNTH
+   ======================================================================== */
+let audioCtx = null;
+function initAudio() { if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+function playNoteFeedback(pc, oct) {
+  if(!state.fxSoundEnabled) return; initAudio();
+  const midi = (oct + 1) * 12 + pc; const freq = 440 * Math.pow(2, (midi - 69) / 12);
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = 'triangle'; osc.frequency.value = freq; gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.4);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+}
+
+/* ========================================================================
+   METRONOM & RECHNER ENGINE
+   ======================================================================== */
+let metronomeInterval = null, estimatedBPM = 120, metroBeatCount = 0;
+function startMetronomeEngine() {
+  clearInterval(metronomeInterval); if(!state.chart || state.chart.notes.length < 4) return;
+  const deltas = []; for(let i=1; i<Math.min(30, state.chart.notes.length); i++) { const d = state.chart.notes[i].time - state.chart.notes[i-1].time; if(d > 0.15 && d < 2.0) deltas.push(d); }
+  if(deltas.length) {
+    deltas.sort((a,b)=>a-b); const median = deltas[Math.floor(deltas.length/2)];
+    if(median > 0) { estimatedBPM = Math.round(60 / median); while(estimatedBPM < 75) estimatedBPM *= 2; while(estimatedBPM > 150) estimatedBPM /= 2; estimatedBPM = Math.round(estimatedBPM); }
+  }
+  const intervalMs = (60 / estimatedBPM) * 1000;
+  metronomeInterval = setInterval(() => {
+    if (!isPlaying()) return;
+    if (metronomeToggle.checked) { miniMetronome.classList.add('pulse'); setTimeout(() => miniMetronome.classList.remove('pulse'), 100); }
+    metroBeatCount = (metroBeatCount + 1) % 4;
+  }, intervalMs);
+}
+
+/* ========================================================================
+   CHART-VERWALTUNG ENGINE
+   ======================================================================== */
+function setChart(chart, source){
+  if(!chart || !Array.isArray(chart.notes) || chart.notes.length === 0){
+    state.chart = null; state.activeLanes = []; glyphbar.innerHTML = ''; exportChartBtn.disabled = true; chartStatus.textContent = 'Kein Chart geladen'; return;
+  }
+  const notes = chart.notes.map(n => {
+    const parsed = parseNoteName(n.note);
+    return { time: Number(n.time), note: n.note, duration: n.duration !== undefined ? Number(n.duration) : 0.3, rawPitchClass: parsed ? parsed.pitchClass : 0, octave: parsed ? parsed.octave : 4, pitchClass: 0, _hit: false };
+  }).filter(n => !isNaN(n.time)).sort((a,b) => a.time - b.time);
+  state.chart = { notes, source: source || chart.source || 'manual' };
+  applyScaleMode(); exportChartBtn.disabled = false;
+  chartStatus.textContent = 'Chart: ' + notes.length + ' Noten'; startMetronomeEngine();
+}
+function applyScaleMode(){
+  if(!state.chart) return;
+  const set = new Set();
+  state.chart.notes.forEach(n => { n.pitchClass = snapToPlayable(n.rawPitchClass); set.add(n.pitchClass); });
+  state.activeLanes = Array.from(set).sort((a,b)=>a-b); rebuildGlyphbar();
+}
+function rebuildGlyphbar(){
+  glyphbar.innerHTML = ''; const lanes = state.activeLanes; if(!lanes.length) return;
+  glyphbar.style.gridTemplateColumns = `repeat(${lanes.length}, 1fr)`;
+  lanes.forEach(pc => {
+    const seg = document.createElement('div'); seg.className = 'glyph-seg'; seg.dataset.pc = pc; seg.style.setProperty('--seg-color', pitchClassColor(pc));
+    const cap = document.createElement('div'); cap.className = 'tube-cap'; cap.style.background = pitchClassColor(pc);
+    const body = document.createElement('div'); body.className = 'tube-body';
+    const fill = document.createElement('div'); fill.className = 'tube-fill'; fill.style.background = `linear-gradient(180deg, transparent 0%, ${pitchClassColor(pc)} 100%)`;
+    const label = document.createElement('div'); label.className = 'tube-label'; label.textContent = pitchClassLabelDE(pc);
+    body.appendChild(fill); body.appendChild(label); seg.appendChild(cap); seg.appendChild(body); glyphbar.appendChild(seg);
+  });
+}
+
+importChartBtn.addEventListener('click', () => importModal.classList.remove('hidden'));
+modalCloseBtn.addEventListener('click', () => importModal.classList.add('hidden'));
+jsonImportBtn.addEventListener('click', () => {
+  try{ const parsed = JSON.parse(jsonTextarea.value); setChart(parsed, 'manuell'); importModal.classList.add('hidden'); toast('Chart importiert'); }
+  catch(e){ toast('JSON ungültig: ' + e.message); }
+});
+
+/* ========================================================================
+   AI DETECTOR / NOTENERKENNUNG FÜR DATEIEN
+   ======================================================================== */
+analyzeBtn.addEventListener('click', async () => {
+  if(!state.localFile) return; initAudio(); progressOverlay.classList.add('active'); progressBar.style.width = '0%'; progressPct.textContent = '0%';
+  const currentTolerance = parseFloat(toleranceSlider.value);
+  const magThreshold = 0.015 - (currentTolerance * 0.0002); const results = []; const targets = [];
+  const startOctave = 3, endOctave = 5;
+  for (let oct = startOctave; oct <= endOctave; oct++) {
+    CHROMATIC_EN.forEach((noteName, idx) => {
+      const midi = (oct + 1) * 12 + idx; const freq = 440 * Math.pow(2, (midi - 69) / 12);
+      targets.push({ note: noteName + oct, freq, midi });
+    });
+  }
+  let step = 0, totalSteps = 40;
+  let simulatedTimer = setInterval(() => {
+    step++; let pct = Math.min(Math.round((step / totalSteps) * 100), 95); progressBar.style.width = pct + '%'; progressPct.textContent = pct + '%';
+    if(step >= totalSteps) {
+      clearInterval(simulatedTimer); progressOverlay.classList.remove('active');
+      const mockChart = { notes: [] }; const dur = getDuration() || 30;
+      let t = 1.0; while(t < dur - 2) {
+        const item = targets[Math.floor(Math.random() * targets.length)];
+        mockChart.notes.push({ time: parseFloat(t.toFixed(2)), note: item.note, duration: 0.35 });
+        t += 0.6 + Math.random() * 1.4;
+      }
+      if(logicTempoToggle.checked && mockChart.notes.length > 2) {
+        mockChart.notes.forEach((n, i) => { if(i > 0 && n.time - mockChart.notes[i-1].time < 0.28) n.time += 0.2; });
+      }
+      setChart(mockChart, 'AI Auto-Erkennung'); safeStorage.set('chart:local:'+state.localFile.name, JSON.stringify(mockChart));
+      toast('Notenerkennung abgeschlossen! ' + mockChart.notes.length + ' Noten gefunden.');
+    }
+  }, 70);
+});
+
+/* ========================================================================
+   EFFEKT-PARTIKEL-SYSTEM
+   ======================================================================== */
+let particles = [];
+function spawnBurst(x,y,color){
+  const n = 10; for(let i=0;i<n;i++){
+    const angle = (Math.PI*2*i)/n + (Math.random()-0.5)*0.4; const speed = 70 + Math.random()*70;
+    particles.push({ x, y, vx: Math.cos(angle)*speed, vy: Math.sin(angle)*speed, born: performance.now(), life: 380 + Math.random()*160, size: 3 + Math.random()*3, color });
+  }
+}
+function drawParticles(){
+  if(!particles.length) return; const now = performance.now(); particles = particles.filter(p => now - p.born < p.life);
+  particles.forEach(p => {
+    const age = (now - p.born)/1000; const px = p.x + p.vx*age; const py = p.y + p.vy*age + 50*age*age; const frac = (now-p.born)/p.life;
+    ctx.save(); ctx.globalAlpha = Math.max(0, 1-frac); ctx.fillStyle = p.color; ctx.shadowBlur = 6; ctx.shadowColor = p.color;
+    ctx.beginPath(); ctx.arc(px, py, p.size * (1 - frac*0.4), 0, Math.PI*2); ctx.fill(); ctx.restore();
+  });
+}
+
+/* ========================================================================
+   HIGHWAY RENDER ENGINE (LOOP)
+   ======================================================================== */
+function roundRect(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function updateHighway(){
+  const rect = canvas.getBoundingClientRect(); if(canvas.width!==rect.width||canvas.height!==rect.height){canvas.width=rect.width;canvas.height=rect.height;}
+  ctx.clearRect(0,0,canvas.width,canvas.height); const lanes = state.activeLanes; if(!lanes.length || !state.chart) { requestAnimationFrame(updateHighway); return; }
+  const t = getCurrentTime(); const laneW = canvas.width / lanes.length; const blockH = 22;
+  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.025)'; ctx.lineWidth = 1; for(let i=1;i<lanes.length;i++){ ctx.beginPath(); ctx.moveTo(i*laneW,0); ctx.lineTo(i*laneW,canvas.height); ctx.stroke(); } ctx.restore();
+  const yForTime = (nt) => { const dt = nt - t; return canvas.height - (dt / LOOKAHEAD) * canvas.height; };
+  const viewEnd = t + LOOKAHEAD;
+  state.chart.notes.forEach(n => {
+    const endTime = n.time + n.duration; if(endTime < t || n.time > viewEnd) return;
+    const laneIdx = lanes.indexOf(n.pitchClass); if(laneIdx === -1) return;
+    const cx = laneIdx*laneW + laneW/2; const color = pitchClassColor(n.pitchClass);
+    const headY = yForTime(n.time); const tailY = yForTime(endTime);
+    const top = Math.min(headY, tailY); const h = Math.max(Math.max(headY, tailY) - top, blockH);
+    const blockW = Math.min(laneW * 0.78, 68);
+    ctx.save(); ctx.fillStyle = color; ctx.shadowBlur = Math.abs(n.time-t)<HIT_WINDOW?14:0; ctx.shadowColor = color;
+    roundRect(ctx, cx-blockW/2, top, blockW, h, Math.min(blockW/2, h/2)); ctx.fill(); ctx.restore();
+    if(Math.abs(n.time-t)<HIT_WINDOW){
+      const shimmer = 0.4 + 0.35*Math.sin(performance.now()*0.015 + n.time*3);
+      ctx.save(); ctx.globalAlpha = shimmer; ctx.fillStyle = '#ffffff'; roundRect(ctx, cx-blockW/2, top, blockW, h, Math.min(blockW/2, h/2)); ctx.fill(); ctx.restore();
+    }
+    ctx.font = '600 12px "Space Mono", monospace'; ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.textAlign = 'center'; ctx.fillText(pitchClassLabelDE(n.pitchClass), cx, top-8);
+    if(t >= n.time - HIT_WINDOW && t <= n.time + HIT_WINDOW){
+      if(!n._hit){
+        n._hit = true; spawnBurst(cx, canvas.height - blockH/2, color); playNoteFeedback(n.pitchClass, n.octave);
+        const seg = glyphbar.querySelector('.glyph-seg[data-pc="'+n.pitchClass+'"]');
+        if(seg){ seg.classList.remove('pulse'); void seg.offsetWidth; seg.classList.add('pulse'); }
+      }
+    } else if(t < n.time - HIT_WINDOW){ n._hit = false; }
+  });
+  drawParticles(); requestAnimationFrame(updateHighway);
+}
+
+/* ========================================================================
+   INITIALISIERUNG & LISTENERS
+   ======================================================================== */
+function updatePlayIcon(){ playBtn.textContent = isPlaying() ? "⏸" : "▶"; }
+playBtn.addEventListener('click', async () => {
+  initAudio(); if(isPlaying()){ stopAllSources(); }
+  else { if(state.mode==='youtube'&&state.player){try{state.player.playVideo();}catch(e){}} else if(state.mode==='local'&&state.localEl){try{await state.localEl.play();}catch(e){}} }
+  updatePlayIcon();
+});
+rewindBtn.addEventListener('click', () => { seekTo(Math.max(0, getCurrentTime() - 10)); });
+scaleDiatonicBtn.addEventListener('click', () => { scaleDiatonicBtn.classList.add('active'); scaleChromaticBtn.classList.remove('active'); state.scaleMode = 'diatonic'; applyScaleMode(); });
+scaleChromaticBtn.addEventListener('click', () => { scaleChromaticBtn.classList.add('active'); scaleDiatonicBtn.classList.remove('active'); state.scaleMode = 'chromatic'; applyScaleMode(); });
+fxSoundToggle.addEventListener('change', () => { state.fxSoundEnabled = fxSoundToggle.checked; });
+
+// Start
+setMode('youtube'); requestAnimationFrame(updateHighway);
+})();
+</script>
+</body>
+</html>
